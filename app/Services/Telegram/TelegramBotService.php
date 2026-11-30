@@ -294,9 +294,19 @@ class TelegramBotService
                 return;
 
             case 'Помощь':
-            case 'Личный кабинет':
-            case 'Подписка':
                 $this->sendHelp($chatId, $account);
+                return;
+
+            case 'Личный кабинет':
+                $this->client->sendMessage($chatId, 'Личный кабинет OSCalendar', [
+                    'reply_markup' => ['inline_keyboard' => [[[
+                        'text' => 'Открыть OSCalendar', 'url' => $this->frontendUrl(),
+                    ]]]],
+                ]);
+                return;
+
+            case 'Подписка':
+                $this->sendSubscription($chatId, $account);
                 return;
 
             case 'Список рейсов':
@@ -816,7 +826,7 @@ class TelegramBotService
             ."<b>В личном кабинете</b>\nСмотрите план и историю изменений. В профиле настраивайте Telegram и push, подключайте календарь и оформляйте подписку. Push включаются отдельно на каждом устройстве.\n\n"
             ."Рабочий план появится после одобрения доступа и первой успешной синхронизации.\n\n"
             ."<b>Подписка</b>\nОдобрение аккаунта не включает платную подписку. Базовая открывает полный функционал без таблиц отчётов; расширенная дополнительно включает AirFASE, RRJ-Express и Зелёную зону.\n"
-            ."Кнопка «Подписка» открывает профиль: выберите тариф и срок, затем перейдите к оплате через ЮKassa.\n\n"
+            ."Кнопка «Подписка» показывает тариф и срок действия. Оформить или продлить подписку можно в профиле через ЮKassa.\n\n"
             ."Команды:\n/start - открыть бота\n/help - эта инструкция\n";
 
         if ($this->canApproveUsers($account)) {
@@ -826,13 +836,43 @@ class TelegramBotService
             $text .= "\nАдмин:\n/approve TG_ID - одобрить пользователя\n/adduser TG_ID - заранее добавить пользователя";
         }
 
-        $url = rtrim((string) (config('yookassa.frontend_url') ?: config('app.url')), '/');
+        $url = $this->frontendUrl();
         $this->client->sendMessage($chatId, $text, [
             'reply_markup' => ['inline_keyboard' => [
                 [['text' => 'Открыть личный кабинет', 'url' => $url]],
                 [['text' => 'Подписка', 'url' => $url.'/profile#subscription']],
             ]],
         ]);
+    }
+
+    private function sendSubscription(int $chatId, TelegramAccount $account): void
+    {
+        $subscription = $account->user->subscriptionSummary();
+        $action = null;
+        if ($subscription['status'] === 'included') {
+            $text = 'Расширенный доступ включён бессрочно.';
+        } elseif ($subscription['paid_until'] !== null) {
+            $tier = $subscription['tier'] === 'extended' ? 'Расширенная' : 'Базовая';
+            $until = Carbon::parse($subscription['paid_until'], 'UTC');
+            $text = "{$tier} подписка действует по {$until->format('d.m.Y')} включительно.";
+            if ($until->lt(now('UTC')->startOfDay()->addMonthsNoOverflow(3))) {
+                $action = 'Продлить подписку';
+            }
+        } else {
+            $text = 'Активной подписки нет.';
+            $action = 'Оформить подписку';
+        }
+
+        $this->client->sendMessage($chatId, $text, $action === null ? [] : [
+            'reply_markup' => ['inline_keyboard' => [[[
+                'text' => $action, 'url' => $this->frontendUrl().'/profile#subscription',
+            ]]]],
+        ]);
+    }
+
+    private function frontendUrl(): string
+    {
+        return rtrim((string) (config('yookassa.frontend_url') ?: config('app.url')), '/');
     }
 
     private function sendPendingMessage(int $chatId, TelegramAccount $account): void
@@ -1010,7 +1050,12 @@ class TelegramBotService
             $keyboard[] = [['text' => 'Ближайшее кольцо'], ['text' => 'Ближайший рейс']];
         }
         $keyboard[] = [['text' => 'Мой календарь'], ['text' => 'Сменить пароль']];
-        $keyboard[] = [['text' => 'Личный кабинет'], ['text' => 'Подписка']];
+        $profileButton = ['text' => 'Личный кабинет'];
+        $url = $this->frontendUrl();
+        if (str_starts_with($url, 'https://')) {
+            $profileButton['web_app'] = ['url' => $url];
+        }
+        $keyboard[] = [$profileButton, ['text' => 'Подписка']];
         if ($this->meteo->configured()) {
             $keyboard[] = [['text' => 'Метео']];
         }

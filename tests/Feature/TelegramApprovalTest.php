@@ -7,6 +7,7 @@ use App\Models\RosterChangeEvent;
 use App\Models\TelegramAccount;
 use App\Models\User;
 use App\Services\Telegram\TelegramBotService;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -91,7 +92,7 @@ class TelegramApprovalTest extends TestCase
     {
         $account = $this->account(901);
         $account->user->update(['login' => 'local-fixture']);
-        foreach (['/help', 'Помощь', 'Подписка', 'Личный кабинет'] as $text) {
+        foreach (['/help', 'Помощь'] as $text) {
             $before = Http::recorded()->count();
             $this->message(901, $text);
             $sent = Http::recorded()->slice($before)->values();
@@ -99,6 +100,48 @@ class TelegramApprovalTest extends TestCase
             $this->assertStringContainsString('отдельный логин и пароль OSCalendar', $sent[0][0]['text']);
             $this->assertSame('https://oscalendar.example/profile#subscription', $sent[0][0]['reply_markup']['inline_keyboard'][1][0]['url']);
         }
+
+        $this->message(901, 'Открыть меню');
+        Http::assertSent(fn ($request) => ($request['text'] ?? '') === 'Меню открыто.'
+            && in_array([['text' => 'Личный кабинет', 'web_app' => ['url' => 'https://oscalendar.example']], ['text' => 'Подписка']],
+                $request['reply_markup']['keyboard'] ?? [], true));
+        $this->message(901, 'Личный кабинет');
+        Http::assertSent(fn ($request) => ($request['text'] ?? '') === 'Личный кабинет OSCalendar'
+            && ($request['reply_markup']['inline_keyboard'][0][0]['url'] ?? '') === 'https://oscalendar.example');
+    }
+
+    public function test_subscription_shows_current_tier_and_offers_renewal_only_within_three_months(): void
+    {
+        $this->travelTo(Carbon::parse('2026-11-30 12:00:00', 'UTC'));
+        $account = $this->account(901);
+        $this->message(901, 'Подписка');
+        Http::assertSent(fn ($request) => ($request['text'] ?? '') === 'Активной подписки нет.'
+            && ($request['reply_markup']['inline_keyboard'][0][0] ?? []) === [
+                'text' => 'Оформить подписку', 'url' => 'https://oscalendar.example/profile#subscription',
+            ]);
+
+        $payment = $account->user->subscriptionPayments()->create([
+            'request_id' => '088b84b4-80f7-4c61-8742-6abfb205641a',
+            'amount_kopecks' => 10000, 'duration_days' => 90, 'tier' => 'extended',
+            'paid_at' => now('UTC'), 'starts_at' => '2026-11-30', 'ends_at' => '2027-02-28',
+            'recorded_by' => $account->user_id,
+        ]);
+        $this->message(901, 'Подписка');
+        Http::assertSent(fn ($request) => ($request['text'] ?? '') === 'Расширенная подписка действует по 28.02.2027 включительно.'
+            && ! isset($request['reply_markup']));
+
+        $payment->update(['ends_at' => '2027-02-27', 'tier' => 'basic']);
+        $this->message(901, 'Подписка');
+        Http::assertSent(fn ($request) => ($request['text'] ?? '') === 'Базовая подписка действует по 27.02.2027 включительно.'
+            && ($request['reply_markup']['inline_keyboard'][0][0] ?? []) === [
+                'text' => 'Продлить подписку', 'url' => 'https://oscalendar.example/profile#subscription',
+            ]);
+
+        $this->account(902, 'administrator');
+        $this->message(902, 'Подписка');
+        Http::assertSent(fn ($request) => ($request['chat_id'] ?? null) === 902
+            && ($request['text'] ?? '') === 'Расширенный доступ включён бессрочно.'
+            && ! isset($request['reply_markup']));
     }
 
     public function test_approval_checks_current_permissions_status_and_target(): void
