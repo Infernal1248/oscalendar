@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\CalendarFeed;
+use App\Models\PersonalEvent;
 use App\Models\PortalCredential;
 use App\Models\RosterItem;
 use App\Models\FlightSegment;
@@ -116,6 +117,10 @@ class AccountController extends Controller
             'upcoming_count' => (clone $items)->where('starts_at', '>=', now())->count(),
             'flights_count' => (clone $items)->where('kind', 'flight_ring')->where('starts_at', '>=', now())->count(),
             'next_item' => (clone $items)->where('starts_at', '>=', now())->orderBy('starts_at')->first(),
+            'personal_events' => $request->user()->hasPermission('workplan.view')
+                ? PersonalEvent::where('user_id', $request->user()->id)->where('ends_at', '>', now())
+                    ->orderBy('starts_at')->orderBy('id')->limit(5)->get()->map->workplanItem()
+                : [],
         ]);
     }
 
@@ -156,7 +161,10 @@ class AccountController extends Controller
                 ]),
             ]);
 
-        return response()->json($items);
+        $personalEvents = PersonalEvent::where('user_id', $request->user()->id)->orderBy('id')->get();
+
+        return response()->json($items->concat($personalEvents->map->workplanItem())
+            ->sortBy(fn (array $item) => $item['starts_at']->getTimestamp())->values());
     }
 
     public function changeHistory(Request $request): JsonResponse

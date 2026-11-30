@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\CalendarFeed;
 use App\Models\FlightSegment;
+use App\Models\PersonalEvent;
 use App\Models\RosterItem;
 use App\Services\AirportDirectory;
 use Illuminate\Support\Carbon;
@@ -55,6 +56,18 @@ class CalendarFeedController extends Controller
 
         foreach ($this->rosterItems($feed) as $item) {
             $events[] = $this->rosterItemEvent($item);
+        }
+
+        foreach (PersonalEvent::where('user_id', $feed->user_id)->orderBy('starts_at')->orderBy('id')->get() as $personal) {
+            $events[] = $this->event([
+                'uid' => 'personal-event-'.$personal->id.'@oscalendar',
+                'summary' => $personal->title,
+                'description' => $personal->description,
+                'location' => $personal->location,
+                'starts_at' => $personal->starts_at,
+                'ends_at' => $personal->ends_at,
+                'updated_at' => $personal->updated_at,
+            ]);
         }
 
         $lines = [

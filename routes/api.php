@@ -66,6 +66,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/auth/logout', [AccountController::class, 'logout']);
     Route::get('/dashboard', [AccountController::class, 'dashboard']);
     Route::get('/workplan', [AccountController::class, 'workplan']);
+    Route::post('/workplan/personal-events', [\App\Http\Controllers\PersonalEventController::class, 'store']);
+    Route::patch('/workplan/personal-events/{id}', [\App\Http\Controllers\PersonalEventController::class, 'update'])->whereNumber('id');
+    Route::delete('/workplan/personal-events/{id}', [\App\Http\Controllers\PersonalEventController::class, 'destroy'])->whereNumber('id');
     Route::get('/change-history', [AccountController::class, 'changeHistory']);
     Route::get('/change-history/pending-count', [AccountController::class, 'pendingChanges']);
     Route::post('/change-history/{event}/acknowledge', [AccountController::class, 'acknowledgeChange'])->whereNumber('event');
