@@ -29,6 +29,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/meteo', [MeteoController::class, 'show']);
     Route::post('/meteo', [MeteoController::class, 'store'])->middleware('throttle:10,1,meteo:');
     Route::post('/meteo/refresh', [MeteoController::class, 'refresh'])->middleware('throttle:10,1,meteo:');
+    Route::get('/meteo/lists', [MeteoController::class, 'lists']);
+    Route::post('/meteo/templates', [MeteoController::class, 'storeTemplate']);
+    Route::put('/meteo/templates/{id}', [MeteoController::class, 'updateTemplate'])->whereNumber('id');
+    Route::delete('/meteo/templates/{id}', [MeteoController::class, 'destroyTemplate'])->whereNumber('id');
     Route::get('/pilot-checks', [\App\Http\Controllers\PilotCheckController::class, 'index']);
     Route::post('/pilot-checks/refresh', [\App\Http\Controllers\PilotCheckController::class, 'refresh'])->middleware('throttle:10,1');
     Route::post('/pilot-checks/confirm-certificate', [\App\Http\Controllers\PilotCheckController::class, 'confirmCertificate'])->middleware('throttle:10,1');
