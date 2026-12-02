@@ -566,7 +566,8 @@ class TelegramBotService
             return;
         }
 
-        if (preg_match('/^deferred\.(mel|defects):(\d+)$/', $data, $matches)) {
+        if (preg_match('/^deferred\.([a-z]+):(\d+)$/', $data, $matches)
+            && isset(FlightDeferredItem::GROUP_TITLES[$matches[1]])) {
             $this->sendDeferredDetails($chatId, $account, (int) $matches[2], $matches[1]);
         }
     }
@@ -715,14 +716,14 @@ class TelegramBotService
             return;
         }
 
-        $items = $this->deferredItemsForGroup($segment, $group);
+        $items = $segment->sortedDeferredItems()->filter(fn (FlightDeferredItem $item) => $item->groupKey() === $group);
         if ($items->isEmpty()) {
             $this->client->sendMessage($chatId, 'Записей этого типа для рейса нет.');
             return;
         }
 
         $lines = [
-            '<b>'.$this->deferredGroupTitle($group).' — рейс '.$this->e($segment->flight_number ?: 'без номера').'</b>',
+            '<b>'.FlightDeferredItem::GROUP_TITLES[$group].' — рейс '.$this->e($segment->flight_number ?: 'без номера').'</b>',
         ];
 
         foreach ($items->values() as $index => $item) {
@@ -921,16 +922,15 @@ class TelegramBotService
             }
         }
 
-        foreach (['mel', 'defects'] as $group) {
-            $warnings = $this->deferredItemsForGroup($segment, $group)
-                ->where('is_warning', true)
-                ->values();
-
-            if ($warnings->isEmpty()) {
+        $warningsByGroup = $segment->sortedDeferredItems()->where('is_warning', true)
+            ->groupBy(fn (FlightDeferredItem $item) => $item->groupKey());
+        foreach (FlightDeferredItem::GROUP_TITLES as $group => $title) {
+            $warnings = $warningsByGroup->get($group);
+            if ($warnings === null) {
                 continue;
             }
 
-            $lines[] = "\n<b>⚠️ ".$this->deferredGroupTitle($group).':</b>';
+            $lines[] = "\n<b>⚠️ ".$title.':</b>';
             foreach ($warnings as $index => $item) {
                 if ($index > 0) {
                     $lines[] = '';
@@ -951,39 +951,20 @@ class TelegramBotService
     private function flightDeferredKeyboard(FlightSegment $segment): ?array
     {
         $rows = [];
-        $melCount = $this->deferredItemsForGroup($segment, 'mel')->count();
-        $defectsCount = $this->deferredItemsForGroup($segment, 'defects')->count();
+        $counts = $segment->deferredItems->countBy(fn (FlightDeferredItem $item) => $item->groupKey());
+        foreach (['mel' => 'MEL/CDL', 'nef' => 'NEF', 'defects' => 'OTHER DEFERRED DEFECTS'] as $group => $title) {
+            $count = $counts->get($group, 0);
+            if ($count === 0) {
+                continue;
+            }
 
-        if ($melCount > 0) {
             $rows[] = [[
-                'text' => 'Все MEL ('.$melCount.')',
-                'callback_data' => 'deferred.mel:'.$segment->id,
-            ]];
-        }
-        if ($defectsCount > 0) {
-            $rows[] = [[
-                'text' => 'Все DEFERRED DEFECTS ('.$defectsCount.')',
-                'callback_data' => 'deferred.defects:'.$segment->id,
+                'text' => 'Все '.$title.' ('.$count.')',
+                'callback_data' => 'deferred.'.$group.':'.$segment->id,
             ]];
         }
 
         return $rows === [] ? null : ['inline_keyboard' => $rows];
-    }
-
-    private function deferredItemsForGroup(FlightSegment $segment, string $group)
-    {
-        return $segment->deferredItems->filter(function (FlightDeferredItem $item) use ($group) {
-            $name = mb_strtoupper((string) $item->group_name);
-
-            return $group === 'mel'
-                ? str_contains($name, 'MEL')
-                : str_contains($name, 'DEFECT');
-        });
-    }
-
-    private function deferredGroupTitle(string $group): string
-    {
-        return $group === 'mel' ? 'DEFERRED ITEMS ACCORDING MEL' : 'DEFERRED DEFECTS';
     }
 
     private function formatDeferredItem(FlightDeferredItem $item, int $number): array
@@ -1012,6 +993,15 @@ class TelegramBotService
         }
 
         $knownFields = ['WO', 'WORKORDER', 'DATE', 'MEL', 'ATA', 'DESCRIPTION', 'DEFECT', 'TAH', 'TAC'];
+        if ($item->mel) {
+            $knownFields[] = 'MELCDL';
+        }
+        if ($item->issued_at) {
+            $knownFields[] = 'ISSUEDATE';
+        }
+        if ($item->due_at) {
+            $knownFields[] = 'DUEDATE';
+        }
         foreach ($item->raw_data ?? [] as $label => $value) {
             $normalizedLabel = mb_strtoupper(preg_replace('/[^\pL\pN]/u', '', (string) $label));
             if (in_array($normalizedLabel, $knownFields, true) || $value === null || $value === '') {

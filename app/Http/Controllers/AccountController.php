@@ -259,7 +259,8 @@ class AccountController extends Controller
                 'position' => $member->position,
                 'qualification' => $member->qualification,
             ]),
-            'deferred_items' => $segment->deferredItems->map(fn ($item) => [
+            'deferred_items' => $segment->sortedDeferredItems()->map(fn ($item) => [
+                'group_key' => $item->groupKey(),
                 'group_name' => $item->group_name,
                 'title' => $item->title,
                 'ata' => $item->ata,

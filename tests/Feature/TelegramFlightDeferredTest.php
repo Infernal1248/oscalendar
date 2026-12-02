@@ -70,12 +70,14 @@ class TelegramFlightDeferredTest extends TestCase
             ],
         ]);
         $segment->deferredItems()->create([
-            'group_name' => 'DEFERRED ITEMS ACCORDING MEL',
+            'group_name' => 'DEFERRED ITEMS ACCORDING MEL/CDL',
             'title' => 'Future MEL item',
             'work_order' => '517962342',
+            'issued_at' => '2026-08-05 00:00:00',
             'due_at' => '2026-12-02 00:00:00',
+            'mel' => '25-01',
             'is_warning' => false,
-            'raw_data' => ['Date' => 'Due: 02.12.2026'],
+            'raw_data' => ['Issue Date' => '05.08.2026', 'Due Date' => '02.12.2026', 'MEL/CDL' => '25-01'],
         ]);
         $segment->deferredItems()->create([
             'group_name' => 'DEFERRED DEFECTS',
@@ -96,7 +98,7 @@ class TelegramFlightDeferredTest extends TestCase
 
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
             && str_contains((string) $request['text'], "1) КВС Фраиндт Роман Александрович\n+79690290525\n+79999667434")
-            && str_contains((string) $request['text'], '⚠️ DEFERRED ITEMS ACCORDING MEL')
+            && str_contains((string) $request['text'], '⚠️ DEFERRED ITEMS ACCORDING MEL/CDL:')
             && str_contains((string) $request['text'], 'Warning MEL item')
             && str_contains((string) $request['text'], 'W/O: 517962341')
             && str_contains((string) $request['text'], 'Date: Iss: 04.08.2026 Due: 09.08.2026')
@@ -104,13 +106,14 @@ class TelegramFlightDeferredTest extends TestCase
             && str_contains((string) $request['text'], 'https://edu.rossiya-airlines.com/ops/detail/ofp-1/')
             && ! str_contains((string) $request['text'], 'Future MEL item')
             && ($request['reply_markup']['inline_keyboard'][0][0] ?? null) === [
-                'text' => 'Все MEL (2)',
+                'text' => 'Все MEL/CDL (2)',
                 'callback_data' => 'deferred.mel:'.$segment->id,
             ]
             && ($request['reply_markup']['inline_keyboard'][1][0] ?? null) === [
-                'text' => 'Все DEFERRED DEFECTS (1)',
+                'text' => 'Все OTHER DEFERRED DEFECTS (1)',
                 'callback_data' => 'deferred.defects:'.$segment->id,
-            ]);
+            ]
+            && count($request['reply_markup']['inline_keyboard']) === 2);
 
         app(TelegramBotService::class)->handle(['callback_query' => [
             'id' => 'mel-callback',
@@ -120,9 +123,12 @@ class TelegramFlightDeferredTest extends TestCase
         ]]);
 
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
-            && str_contains((string) $request['text'], 'DEFERRED ITEMS ACCORDING MEL — рейс ФВ6363')
+            && str_contains((string) $request['text'], 'DEFERRED ITEMS ACCORDING MEL/CDL — рейс ФВ6363')
             && str_contains((string) $request['text'], 'Warning MEL item')
             && str_contains((string) $request['text'], 'Future MEL item')
+            && substr_count((string) $request['text'], '25-01') === 1
+            && substr_count((string) $request['text'], '05.08.2026') === 1
+            && substr_count((string) $request['text'], '02.12.2026') === 1
             && str_contains((string) $request['text'], 'MEL: D 25-43-00')
             && str_contains((string) $request['text'], 'ATA: 25-42-00')
             && str_contains((string) $request['text'], 'Station: SVO'));
@@ -135,10 +141,45 @@ class TelegramFlightDeferredTest extends TestCase
         ]]);
 
         Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
-            && str_contains((string) $request['text'], 'DEFERRED DEFECTS — рейс ФВ6363')
+            && str_contains((string) $request['text'], 'OTHER DEFERRED DEFECTS — рейс ФВ6363')
             && str_contains((string) $request['text'], 'Warning deferred defect')
             && str_contains((string) $request['text'], 'TAH: 13988')
             && str_contains((string) $request['text'], 'TAC: 7569'));
+    }
+
+    public function test_nef_has_its_own_warnings_count_and_sorted_details(): void
+    {
+        [$account, $segment] = $this->flightForTelegramUser(123456);
+        $segment->deferredItems()->createMany([
+            ['group_name' => 'DEFERRED ITEMS ACCORDING NEF', 'title' => 'NEF W10', 'work_order' => '10', 'issued_at' => '2026-08-03'],
+            ['group_name' => 'DEFERRED ITEMS ACCORDING NEF', 'title' => 'NEF W2', 'work_order' => '2', 'issued_at' => '2026-08-03', 'is_warning' => true],
+            ['group_name' => 'OTHER DEFERRED DEFECTS', 'title' => 'Other defect', 'is_warning' => true],
+        ]);
+        $bot = app(TelegramBotService::class);
+        $bot->handle(['message' => [
+            'chat' => ['id' => $account->telegram_id],
+            'from' => ['id' => $account->telegram_id],
+            'text' => 'Ближайший рейс',
+        ]]);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && str_contains($request['text'], '⚠️ DEFERRED ITEMS ACCORDING NEF:')
+            && str_contains($request['text'], 'NEF W2') && ! str_contains($request['text'], 'NEF W10')
+            && str_contains($request['text'], '⚠️ OTHER DEFERRED DEFECTS:')
+            && $request['reply_markup']['inline_keyboard'] === [
+                [['text' => 'Все NEF (2)', 'callback_data' => 'deferred.nef:'.$segment->id]],
+                [['text' => 'Все OTHER DEFERRED DEFECTS (1)', 'callback_data' => 'deferred.defects:'.$segment->id]],
+            ]);
+
+        $bot->handle(['callback_query' => [
+            'id' => 'nef-callback',
+            'from' => ['id' => $account->telegram_id],
+            'message' => ['chat' => ['id' => $account->telegram_id]],
+            'data' => 'deferred.nef:'.$segment->id,
+        ]]);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/sendMessage')
+            && str_contains($request['text'], 'DEFERRED ITEMS ACCORDING NEF — рейс ФВ6363')
+            && str_contains($request['text'], '1. NEF W2') && str_contains($request['text'], '2. NEF W10')
+            && ! str_contains($request['text'], 'Other defect'));
     }
 
     public function test_deferred_callback_cannot_read_another_users_segment(): void

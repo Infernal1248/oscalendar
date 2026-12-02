@@ -4,9 +4,16 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Str;
 
 class FlightDeferredItem extends Model
 {
+    public const GROUP_TITLES = [
+        'mel' => 'DEFERRED ITEMS ACCORDING MEL/CDL',
+        'nef' => 'DEFERRED ITEMS ACCORDING NEF',
+        'defects' => 'OTHER DEFERRED DEFECTS',
+    ];
+
     protected $fillable = [
         'flight_segment_id',
         'group_name',
@@ -32,5 +39,18 @@ class FlightDeferredItem extends Model
     public function flightSegment(): BelongsTo
     {
         return $this->belongsTo(FlightSegment::class);
+    }
+
+    public function groupKey(): ?string
+    {
+        $name = Str::upper(Str::squish((string) $this->group_name));
+        $name = preg_replace('~\s*/\s*~u', '/', $name);
+
+        return match ($name) {
+            'DEFERRED ITEMS ACCORDING MEL', self::GROUP_TITLES['mel'] => 'mel',
+            self::GROUP_TITLES['nef'] => 'nef',
+            'DEFERRED DEFECTS', self::GROUP_TITLES['defects'] => 'defects',
+            default => null,
+        };
     }
 }

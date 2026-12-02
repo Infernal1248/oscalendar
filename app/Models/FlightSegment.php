@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -60,6 +61,24 @@ class FlightSegment extends Model
     public function deferredItems(): HasMany
     {
         return $this->hasMany(FlightDeferredItem::class);
+    }
+
+    public function sortedDeferredItems(): Collection
+    {
+        return $this->deferredItems->sort(function (FlightDeferredItem $left, FlightDeferredItem $right): int {
+            $byIssueDate = ($left->issued_at?->getTimestamp() ?? PHP_INT_MAX)
+                <=> ($right->issued_at?->getTimestamp() ?? PHP_INT_MAX);
+            if ($byIssueDate !== 0) {
+                return $byIssueDate;
+            }
+
+            $leftOrder = trim((string) $left->work_order);
+            $rightOrder = trim((string) $right->work_order);
+
+            return (($leftOrder === '') <=> ($rightOrder === ''))
+                ?: strnatcasecmp($leftOrder, $rightOrder)
+                ?: ($left->id <=> $right->id);
+        })->values();
     }
 
     public function scopeWithActualRosterItem($query)

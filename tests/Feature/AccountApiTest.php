@@ -225,6 +225,13 @@ class AccountApiTest extends TestCase
             'full_name' => 'Иванов Иван Иванович',
             'phones' => ['+79990000000'],
         ]);
+        $segment->deferredItems()->createMany([
+            ['group_name' => 'DEFERRED DEFECTS', 'work_order' => '10', 'issued_at' => '2026-08-03'],
+            ['group_name' => 'OTHER DEFERRED DEFECTS', 'work_order' => '2', 'issued_at' => '2026-08-03'],
+            ['group_name' => 'DEFERRED ITEMS ACCORDING NEF', 'work_order' => '12', 'issued_at' => '2026-08-01'],
+            ['group_name' => 'DEFERRED ITEMS ACCORDING MEL', 'issued_at' => '2026-08-03'],
+            ['group_name' => 'DEFERRED ITEMS ACCORDING MEL/CDL', 'work_order' => '1'],
+        ]);
 
         $this->actingAs($user)->getJson('/api/workplan')
             ->assertOk()
@@ -236,11 +243,15 @@ class AccountApiTest extends TestCase
         $rosterItem->update(['source_payload' => ['all_day' => true]]);
         $this->getJson('/api/workplan')->assertOk()->assertJsonPath('0.all_day', true);
 
-        $this->actingAs($user)->getJson("/api/workplan/flights/{$segment->id}")
+        $details = $this->actingAs($user)->getJson("/api/workplan/flights/{$segment->id}")
             ->assertOk()
             ->assertJsonPath('crew.0.full_name', 'Иванов Иван Иванович')
             ->assertJsonPath('crew.0.phones.0', '+79990000000')
             ->assertJsonPath('ofp_url', 'https://edu.rossiya-airlines.com/ops/detail/ofp-1/');
+        $defects = $details->json('deferred_items');
+        $this->assertSame(['nef', 'defects', 'defects', 'mel', 'mel'], array_column($defects, 'group_key'));
+        $this->assertSame(['12', '2', '10', null, '1'], array_column($defects, 'work_order'));
+        $this->assertSame('DEFERRED DEFECTS', $defects[2]['group_name']);
 
         $this->grantSubscription($user);
         $this->actingAs($user)->patchJson('/api/account', ['timezone' => 'Asia/Krasnoyarsk'])
