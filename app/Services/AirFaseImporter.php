@@ -72,28 +72,35 @@ class AirFaseImporter
                 $group = null;
                 $lastColumn = $sheet->getHighestDataColumn();
                 foreach ($sheet->getRowIterator() as $row) {
-                    $values = [];
-                    foreach ($row->getCellIterator('A', $lastColumn) as $cell) {
-                        if ($cell->getDataType() === DataType::TYPE_FORMULA || $cell->getDataType() === DataType::TYPE_ERROR) {
-                            $this->fail('Формулы и ошибки Excel не поддерживаются, загрузите значения ячеек.');
-                        }
-                        $values[] = $this->text($cell->getValue());
-                    }
-                    if (! array_filter($values, fn ($value) => $value !== null)) {
-                        continue;
-                    }
                     if ($mapping === null) {
+                        $headers = [];
+                        foreach ($row->getCellIterator('A', $lastColumn) as $cell) {
+                            $headers[$cell->getColumn()] = $this->text($cell->getValue());
+                        }
+                        if (! array_filter($headers, fn ($value) => $value !== null)) {
+                            continue;
+                        }
                         $mapping = [];
                         foreach ($model::COLUMNS as $key => $label) {
-                            $index = array_search($label, $values, true);
-                            if ($index === false) {
+                            $column = array_search($label, $headers, true);
+                            if ($column === false) {
                                 $this->fail("Лист {$sheet->getTitle()}: не найдена колонка «{$label}».");
                             }
-                            $mapping[$key] = $index;
+                            $mapping[$key] = $column;
                         }
                         continue;
                     }
-                    $data = array_map(fn ($index) => $values[$index] ?? null, $mapping);
+                    $data = [];
+                    foreach ($mapping as $key => $column) {
+                        $cell = $sheet->getCell($column.$row->getRowIndex());
+                        if (in_array($cell->getDataType(), [DataType::TYPE_FORMULA, DataType::TYPE_ERROR], true)) {
+                            $this->fail("Лист {$sheet->getTitle()}, ячейка {$cell->getCoordinate()} («".$model::COLUMNS[$key]."»): вместо формулы или ошибки Excel требуется значение.");
+                        }
+                        $data[$key] = $this->text($cell->getValue());
+                    }
+                    if (! array_filter($data, fn ($value) => $value !== null)) {
+                        continue;
+                    }
                     $firstField = array_key_first($model::COLUMNS);
                     if ($data[$firstField] === $model::COLUMNS[$firstField]) {
                         continue;

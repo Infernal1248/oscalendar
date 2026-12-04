@@ -184,13 +184,28 @@ class AirfaseReportsTest extends TestCase
         $this->assertDatabaseCount('green_zone_flights', 1);
     }
 
+    public function test_green_zone_ignores_helper_columns_when_importing_and_detecting_duplicates(): void
+    {
+        $this->actingAs(User::create(['role' => 'admin', 'status' => 'active']));
+        $row = $this->row(GreenZone::class);
+        $empty = array_fill_keys(array_keys($row), null);
+        $file = $this->file(GreenZone::class, [
+            $row + ['helper' => '=COUNTIF(D:D,D2)'],
+            $row + ['helper' => '#N/A'],
+            $empty + ['helper' => '=COUNTIF(D:D,D4)'],
+        ]);
+        $this->postJson('/api/green-zone/import', ['file' => $file])->assertOk()
+            ->assertExactJson(['processed' => 2, 'inserted' => 1, 'duplicates' => 1]);
+    }
+
     public function test_wrong_report_format_and_formulas_are_rejected(): void
     {
         $this->actingAs(User::create(['role' => 'admin', 'status' => 'active']));
         $this->postJson('/api/green-zone/import', ['file' => $this->file(RrjExpress::class, [$this->row(RrjExpress::class)])])->assertUnprocessable();
         $this->postJson('/api/rrj-express/import', ['file' => $this->file(GreenZone::class, [$this->row(GreenZone::class)])])->assertUnprocessable();
         $row = array_replace($this->row(GreenZone::class), ['max_pitch' => '=1+2']);
-        $this->postJson('/api/green-zone/import', ['file' => $this->file(GreenZone::class, [$row])])->assertUnprocessable();
+        $this->postJson('/api/green-zone/import', ['file' => $this->file(GreenZone::class, [$row])])
+            ->assertUnprocessable()->assertJsonPath('errors.file.0', fn ($error) => str_contains($error, 'F2') && str_contains($error, 'Максимальный угол тангажа'));
         $this->assertDatabaseCount('green_zone_flights', 0);
     }
 
