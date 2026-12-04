@@ -254,6 +254,7 @@ class AccountController extends Controller
             'crew' => $segment->crewMembers->map(fn ($member) => [
                 'role' => $member->role,
                 'full_name' => $member->full_name,
+                'training_notes' => $member->training_notes,
                 'phones' => $member->phones ?? [],
                 'personnel_number' => $member->personnel_number,
                 'position' => $member->position,

@@ -225,6 +225,12 @@ class AccountApiTest extends TestCase
             'full_name' => 'Иванов Иван Иванович',
             'phones' => ['+79990000000'],
         ]);
+        $assignment = '3.1.6.2.1.4 Подготовка ВП к активному пилотированию на этапах взлета и посадки';
+        $segment->crewMembers()->create([
+            'role' => 'ВП',
+            'full_name' => 'Петров П. П.',
+            'training_notes' => $assignment,
+        ]);
         $segment->deferredItems()->createMany([
             ['group_name' => 'DEFERRED DEFECTS', 'work_order' => '10', 'issued_at' => '2026-08-03'],
             ['group_name' => 'OTHER DEFERRED DEFECTS', 'work_order' => '2', 'issued_at' => '2026-08-03'],
@@ -247,6 +253,9 @@ class AccountApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('crew.0.full_name', 'Иванов Иван Иванович')
             ->assertJsonPath('crew.0.phones.0', '+79990000000')
+            ->assertJsonPath('crew.0.training_notes', null)
+            ->assertJsonPath('crew.1.full_name', 'Петров П. П.')
+            ->assertJsonPath('crew.1.training_notes', $assignment)
             ->assertJsonPath('ofp_url', 'https://edu.rossiya-airlines.com/ops/detail/ofp-1/');
         $defects = $details->json('deferred_items');
         $this->assertSame(['nef', 'defects', 'defects', 'mel', 'mel'], array_column($defects, 'group_key'));
