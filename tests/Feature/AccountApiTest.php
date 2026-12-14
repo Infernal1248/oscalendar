@@ -186,6 +186,18 @@ class AccountApiTest extends TestCase
         ]);
     }
 
+    public function test_sppi_navigation_is_limited_to_admin_and_second_account(): void
+    {
+        $admin = User::create(['status' => 'active', 'role' => 'admin']);
+        $tester = User::create(['status' => 'active']);
+        $other = User::create(['status' => 'active']);
+        $this->assertSame(2, $tester->id);
+        foreach ([$admin, $tester, $other] as $user) {
+            $navigation = $this->actingAs($user)->getJson('/api/account')->assertOk()->json('navigation');
+            $this->assertSame($user !== $other, in_array('sppi', $navigation, true));
+        }
+    }
+
     public function test_workplan_includes_old_history_but_excludes_removed_and_other_users(): void
     {
         $user = User::create(['status'=>'active', 'role'=>'admin']);

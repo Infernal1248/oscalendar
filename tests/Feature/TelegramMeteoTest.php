@@ -21,7 +21,7 @@ class TelegramMeteoTest extends TestCase
             'database.connections.sqlite.database' => ':memory:',
             'cache.default' => 'array',
             'services.telegram_bot.token' => '123456:fixture-bot-token',
-            'services.telegram_bot.api_base' => 'https://tg.volodimir-k.su',
+            'services.telegram_bot.api_base' => 'https://tg.volodimir-k.su:9443',
             'services.meteo' => ['base_url' => self::SOURCE, 'login' => 'fixture', 'password' => 'pass & word'],
         ]);
         DB::purge('sqlite');
@@ -32,7 +32,7 @@ class TelegramMeteoTest extends TestCase
     private function fakeMeteo(callable $reports): void
     {
         Http::fake([
-            'tg.volodimir-k.su/*' => Http::response(['ok' => true, 'result' => ['message_id' => 1]]),
+            'tg.volodimir-k.su:9443/*' => Http::response(['ok' => true, 'result' => ['message_id' => 1]]),
             self::SOURCE.'/' => fn () => Http::response('', 302, ['Location' => '/', 'Set-Cookie' => 'session=authorized; Path=/; Secure']),
             self::SOURCE.'/app/lib/bamd.php*' => function (Request $request) use ($reports) {
                 parse_str(parse_url($request->url(), PHP_URL_QUERY), $query);

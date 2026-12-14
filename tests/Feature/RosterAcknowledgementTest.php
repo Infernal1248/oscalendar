@@ -74,6 +74,27 @@ class RosterAcknowledgementTest extends TestCase
         $this->assertSame('pending', $again->status);
     }
 
+    public function test_confirmation_labels_a_removed_flight_and_its_replacement_separately(): void
+    {
+        $user = User::create(['status' => 'active']);
+        TelegramAccount::create(['user_id' => $user->id, 'telegram_id' => 1001]);
+        $event = app(RosterChangeService::class)->recordPending($user->id, 'rossiya_edu', '2026-09', ['requires_acknowledgement' => true], [
+            ['change_type' => 'removed', 'before' => null, 'after' => ['flight_numbers_raw' => 'ФВ6057/ФВ6058']],
+            ['change_type' => 'added', 'before' => null, 'after' => ['flight_numbers_raw' => 'КТС - RRJ (спец)']],
+        ]);
+        $event->update(['status' => 'acknowledged', 'acknowledged_at' => now()]);
+
+        Artisan::call('telegram:notify-roster');
+
+        Http::assertSent(function ($request) {
+            $text = $request['text'] ?? '';
+            [$flight, $simulator] = array_pad(explode('──────────', $text), 2, '');
+            return str_contains($flight, 'Удалена задача:') && str_contains($flight, 'ФВ6057/ФВ6058')
+                && ! str_contains($flight, 'Актуальная задача:')
+                && str_contains($simulator, 'Актуальная задача:') && str_contains($simulator, 'КТС - RRJ (спец)');
+        });
+    }
+
     public function test_expired_acknowledgement_tasks_are_retired(): void
     {
         $user = User::create(['status' => 'active']);

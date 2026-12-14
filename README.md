@@ -69,7 +69,7 @@ API возвращает дату оплаты и даты периода как
 ## OSCalendar Monitor (отдельный технический Telegram-бот)
 
 Работает в этом Laravel-приложении на хостинге. Команды, ответы и автоматические
-уведомления проходят через `https://tg.volodimir-k.su` (bot-hub), как у пользовательского
+уведомления проходят через `https://tg.volodimir-k.su:9443` (bot-hub), как у пользовательского
 бота, но с отдельным токеном. Он только читает состояние системы: команд изменения
 расписаний, перезапуска VM или выполнения shell-команд нет. Фронтенд обновлять не требуется.
 
@@ -87,7 +87,7 @@ API возвращает дату оплаты и даты периода как
 
    ```dotenv
    APP_URL=https://oscalendar.ru
-   TELEGRAM_API_BASE_URL=https://tg.volodimir-k.su
+   TELEGRAM_API_BASE_URL=https://tg.volodimir-k.su:9443
    MONITOR_BOT_TOKEN=токен_отдельного_технического_бота
    MONITOR_ADMIN_IDS=ваш_числовой_Telegram_ID
    MONITOR_NODE_IDS=
@@ -748,7 +748,7 @@ POST /api/telegram/webhook
 ## Telegram bot
 
 Incoming updates and all outgoing Bot API requests use **bot-hub at
-`https://tg.volodimir-k.su`**. Existing menus, registration, portal password changes,
+`https://tg.volodimir-k.su:9443`**. Existing menus, registration, portal password changes,
 calendar links and notification queues are retained. No direct Telegram fallback is used.
 The PHP example bot is not installed over the Laravel business logic.
 
@@ -757,7 +757,7 @@ Configure the hosting environment (keep existing tokens):
 ```dotenv
 APP_URL=https://oscalendar.ru
 TELEGRAM_BOT_TOKEN=your_existing_bot_token
-TELEGRAM_API_BASE_URL=https://tg.volodimir-k.su
+TELEGRAM_API_BASE_URL=https://tg.volodimir-k.su:9443
 # Optional separate technical bot:
 MONITOR_BOT_TOKEN=your_monitor_bot_token
 MONITOR_ADMIN_IDS=your_numeric_telegram_id

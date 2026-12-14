@@ -190,8 +190,10 @@ class RosterChangeNotifier
             if ($index > 0) {
                 $lines[] = '──────────';
             }
-            $lines[] = '<b>Актуальная задача:</b>';
-            $lines = array_merge($lines, $this->snapshotLines($change['after'] ?? []));
+            $removed = ($change['change_type'] ?? null) === 'removed';
+            $lines[] = $removed ? '<b>Удалена задача:</b>' : '<b>Актуальная задача:</b>';
+            $snapshot = $removed ? ($change['before'] ?? $change['after'] ?? []) : ($change['after'] ?? []);
+            $lines = array_merge($lines, $this->snapshotLines($snapshot));
         }
 
         return implode("\n", $lines);

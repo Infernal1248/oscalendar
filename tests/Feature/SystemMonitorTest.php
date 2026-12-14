@@ -76,7 +76,7 @@ class SystemMonitorTest extends TestCase
 
     public function test_monitor_is_private_fail_closed_and_uses_only_its_own_token(): void
     {
-        Http::fake(['tg.volodimir-k.su/*' => Http::response(['ok' => true])]);
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::response(['ok' => true])]);
         $update = ['update_id' => 1, 'message' => ['from' => ['id' => 12345], 'chat' => ['id' => 12345, 'type' => 'private'], 'text' => '/start']];
         $this->postJson('/api/telegram/monitor/webhook', $update)->assertForbidden();
         $headers = $this->bridgeHeaders();
@@ -97,7 +97,7 @@ class SystemMonitorTest extends TestCase
         $this->postJson('/api/telegram/monitor/webhook', $update, $headers)->assertOk();
         $this->postJson('/api/telegram/monitor/webhook', $update, $headers)->assertOk();
         Http::assertSentCount(1);
-        Http::assertSent(fn ($r) => $r->url() === 'https://tg.volodimir-k.su/botmonitor-test-token/sendMessage'
+        Http::assertSent(fn ($r) => $r->url() === 'https://tg.volodimir-k.su:9443/botmonitor-test-token/sendMessage'
             && $r['chat_id'] === '12345' && isset($r['reply_markup']['keyboard']));
     }
 
@@ -112,7 +112,7 @@ class SystemMonitorTest extends TestCase
 
     public function test_failed_webhook_reply_is_retryable(): void
     {
-        Http::fake(['tg.volodimir-k.su/*' => Http::sequence()->push(['ok' => false], 429)->push(['ok' => true])]);
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::sequence()->push(['ok' => false], 429)->push(['ok' => true])]);
         $update = ['update_id' => 9, 'message' => ['from' => ['id' => 12345], 'chat' => ['id' => 12345, 'type' => 'private'], 'text' => 'Состояние']];
         $headers = $this->bridgeHeaders();
         $this->postJson('/api/telegram/monitor/webhook', $update, $headers)->assertStatus(503);
@@ -130,7 +130,7 @@ class SystemMonitorTest extends TestCase
 
     public function test_telegram_transport_exception_does_not_expose_token(): void
     {
-        Http::fake(fn () => throw new \RuntimeException('https://tg.volodimir-k.su/botmonitor-test-token/sendMessage'));
+        Http::fake(fn () => throw new \RuntimeException('https://tg.volodimir-k.su:9443/botmonitor-test-token/sendMessage'));
         try {
             app(MonitorBotClient::class)->send('12345', 'test');
             $this->fail('Failed transport must throw a safe exception.');
@@ -142,7 +142,7 @@ class SystemMonitorTest extends TestCase
 
     public function test_alerts_are_deduplicated_persistent_and_recover_with_idle_heartbeat(): void
     {
-        Http::fake(['tg.volodimir-k.su/*' => Http::response(['ok' => true])]);
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::response(['ok' => true])]);
         config(['monitor.node_ids' => ['vm-1']]);
         $monitor = app(SystemMonitor::class);
         $bot = app(MonitorBotClient::class);
@@ -177,7 +177,7 @@ class SystemMonitorTest extends TestCase
     public function test_reserve_is_hidden_and_its_absence_does_not_alert_or_send_false_recovery(): void
     {
         config(['monitor.node_ids' => ['vm-1'], 'monitor.reserve_node_ids' => ['parser-reserve-5-mac']]);
-        Http::fake(['tg.volodimir-k.su/*' => Http::response(['ok' => true])]);
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::response(['ok' => true])]);
         $this->heartbeat();
         DB::table('monitor_alerts')->insert(['key' => '12345:node:parser-reserve-5-mac', 'active' => true, 'sent_at' => now()->subHour()]);
 
@@ -197,7 +197,7 @@ class SystemMonitorTest extends TestCase
     public function test_online_reserve_does_not_hide_failure_of_all_primary_nodes(): void
     {
         config(['monitor.node_ids' => ['vm-1'], 'monitor.reserve_node_ids' => ['parser-reserve-5-mac']]);
-        Http::fake(['tg.volodimir-k.su/*' => Http::response(['ok' => true])]);
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::response(['ok' => true])]);
         $this->withToken('internal-test')->postJson('/api/internal/parser-nodes/heartbeat', [
             'node_id' => 'parser-reserve-5-mac', 'source' => 'rossiya_edu', 'version' => 'test',
             'max_workers' => 5, 'busy_workers' => 2,
@@ -217,7 +217,7 @@ class SystemMonitorTest extends TestCase
     public function test_only_reserve_nodes_offline_does_not_trigger_all_nodes_alarm(): void
     {
         config(['monitor.node_ids' => [], 'monitor.reserve_node_ids' => ['parser-reserve-5-mac']]);
-        Http::fake(['tg.volodimir-k.su/*' => Http::response(['ok' => true])]);
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::response(['ok' => true])]);
         app(SystemMonitor::class)->checkAlerts(app(MonitorBotClient::class));
         Http::assertNothingSent();
         $this->withToken('internal-test')->getJson('/api/internal/monitor/health')->assertOk()
@@ -226,7 +226,7 @@ class SystemMonitorTest extends TestCase
 
     public function test_queue_stale_sync_and_errors_use_real_statuses_without_disclosing_raw_errors(): void
     {
-        Http::fake(['tg.volodimir-k.su/*' => Http::response(['ok' => true])]);
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::response(['ok' => true])]);
         $user = User::create(['display_name' => 'Test', 'status' => 'active']);
         PortalCredential::create(['user_id' => $user->id, 'portal' => 'rossiya_edu', 'login' => 'x', 'password_encrypted' => 'x', 'status' => 'active']);
         $task = ParserTask::create(['task_key' => 'roster:1', 'user_id' => $user->id, 'task_type' => 'roster_refresh',
@@ -257,7 +257,7 @@ class SystemMonitorTest extends TestCase
 
     public function test_bridge_setup_validates_config_and_sets_commands_without_managing_webhooks(): void
     {
-        Http::fake(['tg.volodimir-k.su/*' => Http::response(['ok' => true])]);
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::response(['ok' => true])]);
         config(['app.url' => 'http://localhost']);
         $this->artisan('monitor:setup')->expectsOutputToContain('APP_URL')->assertFailed();
         Http::assertNothingSent();
@@ -265,13 +265,13 @@ class SystemMonitorTest extends TestCase
         $this->artisan('monitor:setup')->expectsOutputToContain('https://oscalendar.example/api/telegram/monitor/webhook')->assertSuccessful();
         Http::assertSentCount(1);
         Http::assertNotSent(fn ($r) => str_ends_with($r->url(), '/deleteWebhook'));
-        Http::assertSent(fn ($r) => $r->url() === 'https://tg.volodimir-k.su/botmonitor-test-token/setMyCommands');
+        Http::assertSent(fn ($r) => $r->url() === 'https://tg.volodimir-k.su:9443/botmonitor-test-token/setMyCommands');
         Http::assertNotSent(fn ($r) => str_contains($r->url(), 'botuser-bot-token') || str_ends_with($r->url(), '/setWebhook'));
     }
 
     public function test_old_setup_command_is_an_alias_and_cannot_reenable_direct_webhook(): void
     {
-        Http::fake(['tg.volodimir-k.su/*' => Http::response(['ok' => true])]);
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::response(['ok' => true])]);
         config(['app.url' => 'https://oscalendar.example']);
         $this->artisan('monitor:webhook')->assertSuccessful();
         Http::assertNotSent(fn ($r) => str_ends_with($r->url(), '/deleteWebhook'));

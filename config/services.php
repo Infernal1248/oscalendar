@@ -32,7 +32,7 @@ return [
 
     'telegram_bot' => [
         'token' => env('TELEGRAM_BOT_TOKEN'),
-        'api_base' => env('TELEGRAM_API_BASE_URL', 'https://tg.volodimir-k.su'),
+        'api_base' => env('TELEGRAM_API_BASE_URL', 'https://tg.volodimir-k.su:9443'),
     ],
 
     'meteo' => [

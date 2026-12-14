@@ -18,7 +18,7 @@ class BotHubTest extends TestCase
         parent::setUp();
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:',
             'cache.default' => 'array', 'services.telegram_bot.token' => self::TOKEN,
-            'services.telegram_bot.api_base' => 'https://tg.volodimir-k.su',
+            'services.telegram_bot.api_base' => 'https://tg.volodimir-k.su:9443',
             'monitor.token' => self::MONITOR_TOKEN, 'monitor.admin_ids' => ['55']]);
         DB::purge('sqlite');
         Artisan::call('migrate', ['--force' => true]);
@@ -42,11 +42,11 @@ class BotHubTest extends TestCase
             $this->getJson($url.'?hub_check=1')->assertForbidden();
             $this->getJson($url.'?hub_check=1', $this->headers($token))->assertOk()
                 ->assertJsonPath('bot_hub', 'ready')->assertJsonPath('bot_id', (int) explode(':', $token)[0])
-                ->assertJsonPath('api_base', 'https://tg.volodimir-k.su');
+                ->assertJsonPath('api_base', 'https://tg.volodimir-k.su:9443');
             $this->getJson($url, $this->headers($token))->assertStatus(405);
         }
         Http::assertSentCount(2);
-        Http::assertSent(fn ($r) => $r->url() === 'https://tg.volodimir-k.su/bot'.self::TOKEN.'/getMe');
+        Http::assertSent(fn ($r) => $r->url() === 'https://tg.volodimir-k.su:9443/bot'.self::TOKEN.'/getMe');
         Http::assertNotSent(fn ($r) => ! str_ends_with($r->url(), '/getMe'));
         $this->assertDatabaseCount('telegram_webhook_updates', 0);
         $this->assertDatabaseCount('users', 0);
@@ -79,7 +79,7 @@ class BotHubTest extends TestCase
 
     public function test_send_failure_rolls_back_registration_and_allows_the_same_update_to_retry(): void
     {
-        Http::fake(['tg.volodimir-k.su/*' => Http::sequence()->push(['ok' => false], 503)
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::sequence()->push(['ok' => false], 503)
             ->push(['ok' => true, 'result' => ['message_id' => 1]])]);
         $this->postJson('/api/telegram/webhook', $this->update(), $this->headers())->assertStatus(503)->assertExactJson(['ok' => false]);
         $this->assertDatabaseCount('users', 0);
@@ -95,7 +95,7 @@ class BotHubTest extends TestCase
         $this->travelTo(now()->utc()->startOfMonth()->addDay(), function () {
             $update = $this->rosterAcknowledgement(now()->utc()->subMonth()->format('Y-m'));
             $event = RosterChangeEvent::sole();
-            Http::fake(['tg.volodimir-k.su/*' => Http::sequence()
+            Http::fake(['tg.volodimir-k.su:9443/*' => Http::sequence()
                 ->push(['ok' => false, 'description' => 'Bad Request: another error'], 400)
                 ->push(['ok' => false, 'description' => self::EXPIRED_CALLBACK], 400)]);
 
@@ -119,8 +119,8 @@ class BotHubTest extends TestCase
     {
         $this->travelTo(now()->utc()->startOfMonth()->addDay(), function () {
             $update = $this->rosterAcknowledgement(now()->utc()->format('Y-m'));
-            Http::fake(['tg.volodimir-k.su/*/answerCallbackQuery' => Http::response(['ok' => false, 'description' => self::EXPIRED_CALLBACK], 400),
-                'tg.volodimir-k.su/*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 1]])]);
+            Http::fake(['tg.volodimir-k.su:9443/*/answerCallbackQuery' => Http::response(['ok' => false, 'description' => self::EXPIRED_CALLBACK], 400),
+                'tg.volodimir-k.su:9443/*/sendMessage' => Http::response(['ok' => true, 'result' => ['message_id' => 1]])]);
 
             $this->postJson('/api/telegram/webhook', $update, $this->headers())->assertOk();
             $this->postJson('/api/telegram/webhook', $update, $this->headers())->assertOk();
@@ -150,7 +150,7 @@ class BotHubTest extends TestCase
         $credential = PortalCredential::create(['user_id' => $user->id, 'portal' => 'rossiya_edu', 'login' => 'fixture',
             'password_encrypted' => Crypt::encryptString('old-password'), 'status' => 'active']);
         $conversation = $account->conversations()->create(['state' => 'portal.change_password', 'payload' => []]);
-        Http::fake(['tg.volodimir-k.su/*' => Http::sequence()->push(['ok' => false], 503)
+        Http::fake(['tg.volodimir-k.su:9443/*' => Http::sequence()->push(['ok' => false], 503)
             ->push(['ok' => true, 'result' => ['message_id' => 1]])]);
         $update = $this->update(7, '  new password  ');
         $this->postJson('/api/telegram/webhook', $update, $this->headers())->assertStatus(503);
