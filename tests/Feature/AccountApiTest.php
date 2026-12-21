@@ -186,16 +186,23 @@ class AccountApiTest extends TestCase
         ]);
     }
 
-    public function test_sppi_navigation_is_limited_to_admin_and_second_account(): void
+    public function test_sppi_navigation_requires_admin_or_active_extended_subscription(): void
     {
         $admin = User::create(['status' => 'active', 'role' => 'admin']);
         $tester = User::create(['status' => 'active']);
-        $other = User::create(['status' => 'active']);
+        $basic = User::create(['status' => 'active']);
+        $extended = User::create(['status' => 'active']);
+        $this->grantSubscription($basic);
+        $basic->subscriptionPayments()->update(['tier' => 'basic']);
+        $this->grantSubscription($extended);
+        $extended->subscriptionPayments()->update(['tier' => 'extended']);
         $this->assertSame(2, $tester->id);
-        foreach ([$admin, $tester, $other] as $user) {
+        foreach ([$admin, $tester, $basic, $extended] as $user) {
             $navigation = $this->actingAs($user)->getJson('/api/account')->assertOk()->json('navigation');
-            $this->assertSame($user !== $other, in_array('sppi', $navigation, true));
+            $this->assertSame($user === $admin || $user === $extended, in_array('sppi', $navigation, true));
         }
+        $extended->subscriptionPayments()->update(['ends_at' => now()->subDay()]);
+        $this->assertNotContains('sppi', $this->actingAs($extended->fresh())->getJson('/api/account')->assertOk()->json('navigation'));
     }
 
     public function test_workplan_includes_old_history_but_excludes_removed_and_other_users(): void
